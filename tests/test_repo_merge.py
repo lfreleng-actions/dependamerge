@@ -261,14 +261,9 @@ class TestMergeRepoUrl:
         mock_client.token = "fake_token"
         mock_client_class.return_value = mock_client
 
-        # Permissions check, then fetch PRs
+        # Fetch PRs; with none, the run ends before the permission check
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
-                {
-                    "approve": {"has_permission": True},
-                    "merge": {"has_permission": True},
-                    "branch_protection": {"has_permission": True},
-                },
                 [],
             ]
         )
@@ -297,11 +292,6 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
-                {
-                    "approve": {"has_permission": True},
-                    "merge": {"has_permission": True},
-                    "branch_protection": {"has_permission": True},
-                },
                 [],
             ]
         )
@@ -341,19 +331,19 @@ class TestMergeRepoUrl:
         )
         mock_client_class.return_value = mock_client
 
-        # First asyncio.run call is _check (permissions) — succeed
-        # Second asyncio.run call is _fetch_prs — return auto_pr only
+        # First asyncio.run call is _fetch_prs — return auto_pr only
         # (because only_automation=True filters out human_pr)
+        # Second asyncio.run call is _check (permissions) — succeed
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
+                # fetch PRs (only automation)
+                [auto_pr],
                 # permissions check
                 {
                     "approve": {"has_permission": True},
                     "merge": {"has_permission": True},
                     "branch_protection": {"has_permission": True},
                 },
-                # fetch PRs (only automation)
-                [auto_pr],
                 # parallel merge (preview)
                 [],
             ]
@@ -382,13 +372,8 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
-                # permissions check
-                {
-                    "approve": {"has_permission": True},
-                    "merge": {"has_permission": True},
-                    "branch_protection": {"has_permission": True},
-                },
-                # fetch PRs
+                # fetch PRs; with none, the run ends before the
+                # permission check
                 [],
             ]
         )
@@ -431,14 +416,14 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
+                # fetch PRs (both auto and human since only_automation=False)
+                [auto_pr, human_pr],
                 # permissions check
                 {
                     "approve": {"has_permission": True},
                     "merge": {"has_permission": True},
                     "branch_protection": {"has_permission": True},
                 },
-                # fetch PRs (both auto and human since only_automation=False)
-                [auto_pr, human_pr],
                 # preview merge phase (returns MergeResult list)
                 [],
             ]
@@ -476,12 +461,8 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
-                # permissions check, then the fetch
-                {
-                    "approve": {"has_permission": True},
-                    "merge": {"has_permission": True},
-                    "branch_protection": {"has_permission": True},
-                },
+                # the fetch; the human gate stops the run before the
+                # permission check
                 [human_pr],
             ]
         )
@@ -525,14 +506,14 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
+                # fetch PRs (only automation even though flag was given)
+                [auto_pr],
                 # permissions check
                 {
                     "approve": {"has_permission": True},
                     "merge": {"has_permission": True},
                     "branch_protection": {"has_permission": True},
                 },
-                # fetch PRs (only automation even though flag was given)
-                [auto_pr],
                 # preview merge
                 [],
             ]
@@ -625,14 +606,14 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
+                # fetch PRs (both types with --include-human-prs)
+                [auto_pr, human_pr],
                 # permissions check
                 {
                     "approve": {"has_permission": True},
                     "merge": {"has_permission": True},
                     "branch_protection": {"has_permission": True},
                 },
-                # fetch PRs (both types with --include-human-prs)
-                [auto_pr, human_pr],
                 # preview merge phase (returns MergeResult list)
                 [],
             ]
@@ -686,14 +667,14 @@ class TestMergeRepoUrl:
 
         mock_asyncio_run.side_effect = _mock_asyncio_run(
             [
+                # fetch PRs
+                [auto_pr],
                 # permissions check
                 {
                     "approve": {"has_permission": True},
                     "merge": {"has_permission": True},
                     "branch_protection": {"has_permission": True},
                 },
-                # fetch PRs
-                [auto_pr],
                 # actual merge (not preview)
                 [merge_result],
             ]

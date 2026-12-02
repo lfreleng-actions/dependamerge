@@ -10,6 +10,7 @@ import asyncio
 import typer
 
 from ..progress_tracker import ProgressTracker
+from ..target_not_found import TargetNotFoundError
 from ..url_parser import (
     UrlParseError,
     parse_owner_target,
@@ -142,6 +143,10 @@ def status(
             progress_tracker.stop()
         console.print("\n⚠️ Scan interrupted by user")
         raise typer.Exit(130) from None
+    except TargetNotFoundError as exc:
+        if progress_tracker:
+            progress_tracker.stop()
+        exc.display_and_exit()
     except Exception as e:
         if progress_tracker:
             progress_tracker.stop()

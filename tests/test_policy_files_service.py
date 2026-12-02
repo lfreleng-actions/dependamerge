@@ -36,6 +36,7 @@ from dependamerge.github_service._scan_lists import (
     MERGE_SCAN_LISTS,
 )
 from dependamerge.models import ComparisonResult, PullRequestInfo
+from dependamerge.target_not_found import TargetNotFoundError
 from tests.conftest import with_selected_lists
 
 CODE_MONKEY = "lf-releng-code-monkey-bot"
@@ -161,14 +162,16 @@ class TestOwnerProfile:
         assert svc.policy_files == PolicyFiles(owners={"auser": None})
 
     @pytest.mark.asyncio
-    async def test_an_unknown_owner_is_tried_as_a_user_and_records_nothing(
+    async def test_an_unknown_owner_is_reported_and_records_nothing(
         self,
     ) -> None:
         svc, sent = _service(lambda query, variables: _profile(None))
         try:
-            assert await svc._resolve_owner_root("ghost") == ("user", USER_REPOS_ONLY)
+            with pytest.raises(TargetNotFoundError) as raised:
+                await svc._resolve_owner_root("ghost")
         finally:
             await svc.close()
+        assert raised.value.message == "❌ GitHub owner 'ghost' not found"
         assert len(sent) == 1
         assert svc.policy_files == PolicyFiles()
 

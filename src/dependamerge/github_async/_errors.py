@@ -233,6 +233,10 @@ def _is_primary_rate_limited(body_text: str) -> bool:
 
 
 def _is_transient_graphql_error(errors: Any) -> bool:
+    # A NOT_FOUND is a definite answer, and its message echoes the name
+    # asked for: a repository called "timeout-demo" must not read as one.
+    if _only_not_found(errors):
+        return False
     try:
         # The structure is usually a list of dicts with "message".
         message_blob = json.dumps(errors).lower()
@@ -248,6 +252,18 @@ def _is_transient_graphql_error(errors: Any) -> bool:
             "internal server error",
             "network timeout",
         ]
+    )
+
+
+def _only_not_found(errors: Any) -> bool:
+    """Whether every GraphQL error is a ``NOT_FOUND``, wherever it sits."""
+    return (
+        isinstance(errors, list)
+        and bool(errors)
+        and all(
+            isinstance(error, dict) and error.get("type") == "NOT_FOUND"
+            for error in errors
+        )
     )
 
 

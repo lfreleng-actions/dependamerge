@@ -562,7 +562,7 @@ class TestCliPublishesResults:
         mock_client = Mock(token="test_token")
         mock_client.is_automation_author.return_value = False
         mock_client_class.return_value = mock_client
-        mock_asyncio_run.side_effect = _closing_run([_PERMS_OK, [human]])
+        mock_asyncio_run.side_effect = _closing_run([[human]])
 
         result = self.runner.invoke(
             app,

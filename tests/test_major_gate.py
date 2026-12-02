@@ -223,14 +223,14 @@ class TestCommandLine:
         # The real pass re-reads each confirmed major bump's head.
         live = {pr.number: pr for pr in fetched}
         client.get_pull_request_info.side_effect = lambda _o, _r, n: live[n]
-        # An owner run fetches before its permission check; a repository
-        # run checks first; a dry run skips the check.
+        # Every run fetches before its permission check; a dry run
+        # skips the check.
         if dry_run:
             canned: list[object] = [fetched]
         elif owner:
             canned = [(fetched, []), _PERMS_OK]
         else:
-            canned = [_PERMS_OK, fetched]
+            canned = [fetched, _PERMS_OK]
 
         def _run(coro):
             coro.close()

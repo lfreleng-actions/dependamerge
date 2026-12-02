@@ -10,16 +10,28 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from ..github_async import (
+    GraphQLError,
     RateLimitError,
     SecondaryRateLimitError,
 )
 from ..models import PullRequestInfo
+from ..target_not_found import TargetNotFoundError
 from ._base import _GitHubServiceBase
 from ._repositories import _listed_without_open_prs
 from ._scan_lists import MERGE_SCAN_LISTS
 
 if TYPE_CHECKING:
     from ..repo_selection import RepoSelection
+
+
+def _repository_not_found(error: GraphQLError) -> bool:
+    """Whether ``error`` says only that the queried repository is missing."""
+    return bool(error.errors) and all(
+        isinstance(item, dict)
+        and item.get("type") == "NOT_FOUND"
+        and item.get("path") == ["repository"]
+        for item in error.errors
+    )
 
 
 class _FetchMixin(_GitHubServiceBase):
@@ -103,9 +115,14 @@ class _FetchMixin(_GitHubServiceBase):
             self._progress.start_repository(repo_full_name)
             self._progress.update_operation(f"Fetching open PRs from {repo_full_name}")
 
-        results = await self._collect_repo_open_prs(
-            owner, repo, only_automation=only_automation
-        )
+        try:
+            results = await self._collect_repo_open_prs(
+                owner, repo, only_automation=only_automation
+            )
+        except GraphQLError as error:
+            if _repository_not_found(error):
+                raise TargetNotFoundError.repository(repo_full_name, error) from error
+            raise
 
         if self._progress:
             self._progress.complete_repository(len(results))

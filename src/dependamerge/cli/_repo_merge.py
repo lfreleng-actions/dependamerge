@@ -45,7 +45,7 @@ def _init_repo_merge_client(
     parsed_repo: ParsedRepoUrl,
     ctx: _MergeContext,
 ) -> None:
-    """Point the merge context at one repository and check access.
+    """Point the merge context at one repository.
 
     Args:
         parsed_repo: Parsed repository URL with owner and repo.
@@ -62,8 +62,6 @@ def _init_repo_merge_client(
     ctx.repo_name = parsed_repo.repo
 
     console.print(f"🔍 Repository mode: fetching open PRs in {parsed_repo.project}...")
-
-    _maybe_check_merge_permissions(ctx)
 
 
 def _fetch_repo_prs(
@@ -295,6 +293,11 @@ def _handle_repo_merge(
         return
 
     _confirm_repo_human_prs(ctx, parsed_repo, human_prs)
+
+    # Deferred until the repository is known to exist and to hold PRs
+    # this run will merge: probed first, a mistyped owner or repository
+    # answers 404 to every probe and reads as a token without access.
+    _maybe_check_merge_permissions(ctx)
 
     all_prs_to_merge: list[tuple[PullRequestInfo, ComparisonResult | None]] = [
         (pr, None) for pr in repo_prs

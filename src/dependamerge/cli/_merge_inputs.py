@@ -31,6 +31,7 @@ from ..error_codes import (
 )
 from ..merge_manager import DEFAULT_REBASE_COOLDOWN_HOURS
 from ..progress_tracker import MergeProgressTracker
+from ..target_not_found import read_source_pull_request
 from ._app import console
 from ._context import _MergeContext
 from ._pr_display import _display_pr_info
@@ -168,8 +169,8 @@ def _fetch_and_validate_source_pr(ctx: _MergeContext) -> None:
         # wherever the client's return type cannot be fully resolved
         # (the pre-commit.ci sandbox, where third-party sources are
         # absent), turning a safe access into a reported error.
-        source_pr = ctx.github_client.get_pull_request_info(
-            ctx.owner, ctx.repo_name, ctx.pr_number
+        source_pr = read_source_pull_request(
+            ctx.github_client, ctx.owner, ctx.repo_name, ctx.pr_number
         )
         ctx.source_pr = source_pr
         if source_pr.state != "open":

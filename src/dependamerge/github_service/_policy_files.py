@@ -22,6 +22,7 @@ from typing import Any, TypeVar
 from ..bot_policy import BotPolicy
 from ..bot_policy_files import PolicyFiles, apply_policy_files
 from ..github_graphql import ORG_REPOS_ONLY, OWNER_PROFILE, USER_REPOS_ONLY
+from ..target_not_found import TargetNotFoundError
 from ._base import _GitHubServiceBase
 
 # Where the profile query may name a repository that does not exist: an
@@ -66,7 +67,8 @@ class _PolicyFilesMixin(_GitHubServiceBase):
         One request reads both files, for a run that needs them before it
         lists or fetches anything; listing ``owner``'s repositories
         afterwards repeats none of it.  Each variable costs one more.  A
-        missing owner or repository adds nothing.
+        missing repository adds nothing; a missing owner raises
+        ``TargetNotFoundError``.
 
         Returns:
             :attr:`policy_files`, including what this read.
@@ -109,8 +111,8 @@ class _PolicyFilesMixin(_GitHubServiceBase):
         """Run the owner profile query, and keep everything it says.
 
         Caches the owner's account type for :meth:`_resolve_owner_root`,
-        taking an owner that does not resolve for a user, as before, so
-        the user listing reports it.  Records the owner's policy file
+        and raises ``TargetNotFoundError`` for an owner that does not
+        resolve, caching nothing.  Records the owner's policy file
         when ``with_policy`` (by default, when the service reads policy),
         and ``repo``'s when given and it exists.
         """
@@ -126,12 +128,12 @@ class _PolicyFilesMixin(_GitHubServiceBase):
             OWNER_PROFILE, variables, allow_not_found=_MAY_BE_MISSING
         )
         profile = (data or {}).get("repositoryOwner") or {}
+        if not profile:
+            raise TargetNotFoundError.owner(owner)
         if profile.get("__typename") == "Organization":
             self._owner_root_cache[owner] = ("organization", ORG_REPOS_ONLY)
         else:
             self._owner_root_cache[owner] = ("user", USER_REPOS_ONLY)
-        if not profile:
-            return
         if with_policy:
             self._owner_policy_files[owner.lower()] = _policy_blob(
                 profile.get("dotgithub")

@@ -95,9 +95,9 @@ class _RepositoriesMixin(_GitHubServiceBase):
         One inexpensive profile query answers, and brings the owner's
         bot policy file with it (see :meth:`_read_owner_profile`), so
         the first page of repositories is fetched only once, to list
-        them.  An owner that does not resolve falls back to the user
-        root.  The verdict is cached so repeated pagination pages do
-        not re-probe.
+        them.  An owner that does not resolve raises
+        ``TargetNotFoundError``.  The verdict is cached so repeated
+        pagination pages do not re-probe.
 
         Returns:
             A ``(root_key, query)`` tuple where ``root_key`` is the

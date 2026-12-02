@@ -734,9 +734,6 @@ class TestFetchOwnerOpenPrs:
                 ORG_REPOS_ONLY,
             ),
             ({"__typename": "User", "dotgithub": None}, "user", USER_REPOS_ONLY),
-            # An unknown login is null, without an error; listing it as a
-            # user reports it, as the old fallback did.
-            (None, "user", USER_REPOS_ONLY),
         ],
     )
     async def test_resolve_owner_root_asks_the_owner_profile(

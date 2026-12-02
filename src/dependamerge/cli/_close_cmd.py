@@ -32,6 +32,7 @@ from ..github_async import (
     SecondaryRateLimitError,
 )
 from ..progress_tracker import MergeProgressTracker
+from ..target_not_found import read_source_pull_request
 from ..url_parser import (
     DEFAULT_GITHUB_HOST,
     normalize_target,
@@ -188,7 +189,7 @@ def close(
         else:
             console.print(f"🔍 Examining source pull request in {owner}...")
 
-        source_pr = github_client.get_pull_request_info(owner, repo_name, pr_number)
+        source_pr = read_source_pull_request(github_client, owner, repo_name, pr_number)
 
         # Display source PR info
         _display_pr_info(

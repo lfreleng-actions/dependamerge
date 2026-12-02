@@ -163,7 +163,7 @@ class TestRepoExitCode:
         mock_client.is_automation_author.return_value = True
         mock_client_class.return_value = mock_client
         mock_asyncio_run.side_effect = _closing_run(
-            [_PERMS_OK, [_make_pr(1)], [_result(MergeStatus.BLOCKED)]]
+            [[_make_pr(1)], _PERMS_OK, [_result(MergeStatus.BLOCKED)]]
         )
 
         result = self.runner.invoke(

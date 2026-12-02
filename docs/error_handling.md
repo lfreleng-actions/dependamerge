@@ -62,6 +62,14 @@ source PR without `--include-human-prs` exits `8`, as does an
 `--override` that does not match, and `--override` without
 `--include-human-prs` exits `2`.
 
+### When a run cannot find its target
+
+A run given a mistyped owner, repository or pull request reports it in
+one line naming it, and exits `3`, before any token permission check.
+GitHub answers alike for a repository or pull request that does not
+exist and for one the token cannot see, so the message names both:
+`❌ Repository 'owner/repo' not found, or not visible to this token`.
+
 ## Error Messages
 
 All error messages follow a consistent format:

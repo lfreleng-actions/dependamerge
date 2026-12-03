@@ -49,6 +49,7 @@ from ..merge_signals import (
     DraftPullRequestError,
     DraftStateUnknownError,
     PullRequestStopSignal,
+    ReplacedHeadSignal,
     ReviewsUnreadableError,
 )
 from ..models import PullRequestInfo
@@ -249,7 +250,11 @@ class _SinglePullRequestMixin(
             if early is not None:
                 return early
 
-        early = await self._perform_merge(flow)
+        try:
+            early = await self._perform_merge(flow)
+        except ReplacedHeadSignal:
+            # Step 6 read the commit the landed rebase replaced again.
+            return self._rebase_not_landed(flow, returned=True)
         if early is not None:
             return early
         return flow.result

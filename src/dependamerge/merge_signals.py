@@ -26,6 +26,7 @@ __all__ = [
     "DraftPullRequestError",
     "DraftStateUnknownError",
     "PullRequestStopSignal",
+    "ReplacedHeadSignal",
     "ReviewsUnreadableError",
 ]
 
@@ -66,6 +67,23 @@ class ReviewsUnreadableError(PullRequestStopSignal):
     request is skipped, neither approved again nor merged, and a re-run
     tries again.
     """
+
+
+class ReplacedHeadSignal(PullRequestStopSignal):
+    """A merge would name the commit a requested rebase replaced.
+
+    Step 5.5 saw the rebase land, but a later read put the pull request
+    back on the commit the run asked dependabot to replace.  So the pull
+    request is not merged at it, and a re-run tries again once the
+    rebase holds.
+
+    Attributes:
+        head: The replaced commit the merge would have named.
+    """
+
+    def __init__(self, head: str) -> None:
+        super().__init__(head)
+        self.head = head
 
 
 class ConfirmedHeadSignal(PullRequestStopSignal):

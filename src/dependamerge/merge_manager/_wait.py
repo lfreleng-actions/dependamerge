@@ -20,6 +20,43 @@ from ..models import PullRequestInfo
 from ._head_pin import check_payload_head
 from ._wait_head_start import _WaitHeadStartMixin
 
+# What GitHub answers for ``mergeable_state`` while it recomputes.
+_UNREAD_STATES = (None, "", "unknown")
+
+
+def _forget_old_head(pr_info: PullRequestInfo, refreshed: dict[str, Any]) -> None:
+    """Drop the old head's mergeability that a new-head reading left in place.
+
+    ``_apply_wait_refresh`` keeps the previous values when GitHub has not
+    computed them yet.  Across a head change those values describe the
+    head being replaced, and a ``clean``, or a mergeable ``unstable``,
+    carried onto the new head would end the check wait before the new
+    head's checks have run.
+    """
+    if refreshed.get("mergeable") is None:
+        pr_info.mergeable = None
+    if refreshed.get("mergeable_state") in _UNREAD_STATES:
+        pr_info.mergeable_state = "unknown"
+
+
+def _headless_open_reading(refreshed: dict[str, Any]) -> dict[str, Any]:
+    """Drop the mergeability of an open reading that names no head.
+
+    The state poller leaves ``head`` out when GitHub returns no
+    ``headRefOid``.  Such a reading cannot say which commit its
+    ``clean`` describes.  After a requested rebase, counting it would
+    settle the landing wait, or end the check wait, on a head GitHub
+    was never seen to read, and Step 6 could merge it.  A closed or
+    draft reading still counts.
+    """
+    if refreshed.get("state") == "closed" or (refreshed.get("head") or {}).get("sha"):
+        return refreshed
+    return {
+        key: value
+        for key, value in refreshed.items()
+        if key not in ("mergeable", "mergeable_state")
+    }
+
 
 class _AutoMergeWaitMixin(_WaitHeadStartMixin):
     """Waiting for auto-merge, with an adaptive head start."""
@@ -34,6 +71,7 @@ class _AutoMergeWaitMixin(_WaitHeadStartMixin):
         deadline: float | None = None,
         stop_on_clean: bool = True,
         measures_checks: bool = False,
+        require_head: bool = False,
     ) -> tuple[bool, bool]:
         """Poll a PR until it merges, closes, settles, or times out.
 
@@ -56,6 +94,9 @@ class _AutoMergeWaitMixin(_WaitHeadStartMixin):
         explicit ``deadline`` is supplied — used to share a single
         budget across sequential waits (e.g. the rebase-then-checks
         phases of conflict recovery).
+
+        With ``require_head``, each poll is read as
+        :meth:`_read_wait_state` describes, as in the landing wait.
 
         Mutates ``pr_info`` in place (``mergeable``,
         ``mergeable_state``, ``head_sha``, ``state``, ``is_draft``).
@@ -147,8 +188,8 @@ class _AutoMergeWaitMixin(_WaitHeadStartMixin):
                     remaining = max(0.0, deadline - loop.time())
                     await asyncio.sleep(min(interval, remaining))
                     try:
-                        refreshed_wait = await self._fetch_pr_state(
-                            owner, repo, pr_info.number
+                        refreshed_wait = await self._read_wait_state(
+                            pr_info, owner, repo, require_head=require_head
                         )
                     except Exception as wait_exc:
                         self.log.debug(
@@ -236,6 +277,33 @@ class _AutoMergeWaitMixin(_WaitHeadStartMixin):
                 self._record_check_wait(pr_info, wait_started, wait_ended, deadline)
 
         return closed_during_wait, merged_during_wait
+
+    async def _read_wait_state(
+        self,
+        pr_info: PullRequestInfo,
+        owner: str,
+        repo: str,
+        *,
+        require_head: bool,
+    ) -> dict[str, Any] | list[dict[str, Any]] | None:
+        """Read one poll of a wait, applying ``require_head`` to it.
+
+        With ``require_head``, an open reading that names no head loses
+        its mergeability (:func:`_headless_open_reading`), and one that
+        names a head other than *pr_info*'s first drops the mergeability
+        *pr_info* holds for the replaced head where the reading supplies
+        none (:func:`_forget_old_head`).  The caller then waits through
+        ``unknown`` until GitHub has read the new head.
+        """
+        refreshed = await self._fetch_pr_state(owner, repo, pr_info.number)
+        if not require_head or not isinstance(refreshed, dict):
+            return refreshed
+        refreshed = _headless_open_reading(refreshed)
+        new_head = (refreshed.get("head") or {}).get("sha")
+        moved = bool(new_head) and new_head != pr_info.head_sha
+        if moved and refreshed.get("state") != "closed":
+            _forget_old_head(pr_info, refreshed)
+        return refreshed
 
     def _apply_wait_refresh(
         self, pr_info: PullRequestInfo, refreshed: dict[str, Any]

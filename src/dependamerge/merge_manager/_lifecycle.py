@@ -224,6 +224,12 @@ class _LifecycleMixin(_MergeManagerBase):
         # final state is ``clean``, ``blocked``, or ``behind``.
         self._rebased_prs: set[str] = set()
 
+        # The commit a rebase this run requested replaced, by
+        # ``head_key``, once Step 5.5 has seen it land.  ``merge_head``
+        # refuses to name it, so a later read back on that commit cannot
+        # be merged.  Cleared with the other per-run observations.
+        self._replaced_heads: dict[tuple[str, int], str] = {}
+
         # Track PRs currently waiting for required checks to complete.
         # Maps ``pr_key`` -> deadline (monotonic seconds) so the
         # parallel merge ticker can render an aggregate countdown

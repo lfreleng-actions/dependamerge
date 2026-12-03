@@ -38,19 +38,23 @@ async def _run_local_path(
     owner: str,
     repo: str,
     local_reason: str,
-) -> None:
+) -> Step5Outcome:
     """Local-rebase path.  Always succeeds from the caller's POV.
 
     Whether the underlying ``git`` workflow succeeds or fails, we
     never fall back to REST ``update-branch`` (doing so would
-    defeat the whole point of the local path).
+    defeat the whole point of the local path).  The outcome reports
+    whether the rebase was force-pushed and, when git named it, the
+    commit pushed: that is the PR's head already, and the head it had
+    before when the rebase changed nothing.
 
     Auto-merge enablement and ``_rebased_prs`` marking are linked:
 
     - If auto-merge gets enabled, mark ``_rebased_prs`` so Step
-      5.5 skips this PR; auto-merge will handle the bounded wait
-      server-side and Step 6's skip gate routes to
-      ``AUTO_MERGE_PENDING``.
+      5.5 skips this PR when the rebase failed; auto-merge will
+      handle the bounded wait server-side and Step 6's skip gate
+      routes to ``AUTO_MERGE_PENDING``.  A rebase that pushed is
+      still waited for: the outcome's ``rebase_requested`` says so.
     - If auto-merge cannot be enabled (repo doesn't allow it,
       branch protection blocks it, etc.), do **not** mark
       ``_rebased_prs`` so Step 5.5 still runs its bounded poll
@@ -64,6 +68,7 @@ async def _run_local_path(
         pr_info.html_url,
         local_reason,
     )
+    pushed: list[str] = []
     try:
         local_rebase_ok = await local_rebase.local_rebase_pr(
             pr_info=pr_info,
@@ -72,6 +77,7 @@ async def _run_local_path(
             token=ctx.token,
             log=ctx.log,
             host=ctx.host,
+            on_pushed=pushed.append,
         )
     except Exception as exc:
         ctx.log.debug(
@@ -103,9 +109,10 @@ async def _run_local_path(
     # poll loop — GitHub may still be recomputing mergeability
     # after the force-push, and a manual merge attempt in Step 6
     # without that wait would 405 transiently.  When auto-merge
-    # *is* active, Step 6's skip gate routes the PR to
-    # ``AUTO_MERGE_PENDING`` directly, so the Step 5.5 wait would
-    # only double the merge_timeout.
+    # *is* active and the rebase failed, Step 6's skip gate routes
+    # the PR to ``AUTO_MERGE_PENDING`` directly, so the Step 5.5 wait
+    # would only double the merge_timeout.  A rebase that pushed is
+    # waited for whatever this says (``rebase_requested``).
     if auto_merge_ok:
         ctx.rebased_prs.add(f"{owner}/{repo}#{pr_info.number}")
 
@@ -126,6 +133,10 @@ async def _run_local_path(
             "Local rebase failed; deferring to auto-merge: %s",
             pr_info.html_url,
         )
+    return Step5Outcome(
+        rebase_requested=local_rebase_ok is True,
+        rebased_head=pushed[-1] if local_rebase_ok is True and pushed else None,
+    )
 
 
 async def _run_dependabot_macro_path(
@@ -147,9 +158,10 @@ async def _run_dependabot_macro_path(
     one to a few minutes), so this path never waits for it.  It mirrors
     the local path's auto-merge contract instead:
 
-    - Auto-merge armed → mark ``_rebased_prs`` so Step 5.5 skips the
-      PR and Step 6's skip gate routes it to ``AUTO_MERGE_PENDING``;
-      GitHub merges server-side once the rebase lands and checks pass.
+    - Auto-merge armed → mark ``_rebased_prs``; GitHub merges
+      server-side once the rebase lands and checks pass.  Step 5.5
+      still waits for a request that went out (``rebase_requested``),
+      so Step 6 never merges the head the rebase is replacing.
     - Auto-merge unavailable → leave the PR unmarked so Step 5.5
       still runs its bounded wait for the rebase + checks.
     - Request held back by the cooldown → nothing to wait for and no
@@ -203,7 +215,7 @@ async def _run_dependabot_macro_path(
         )
         auto_merge_ok = False
 
-    # Same marking rule as the local path: only skip Step 5.5 when
+    # Same marking rule as the local path: only mark the PR when
     # auto-merge is armed to finish the job server-side.
     if auto_merge_ok:
         ctx.rebased_prs.add(f"{owner}/{repo}#{pr_info.number}")

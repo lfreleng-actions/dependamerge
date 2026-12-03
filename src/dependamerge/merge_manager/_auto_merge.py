@@ -229,9 +229,12 @@ class _AutoMergeEnableMixin(_MergeManagerBase):
             )
             if not already_armed and live_head and live_head != expected_head:
                 # Refused for naming a head that has since moved, as
-                # after this run's own rebase: once more at the new one.
+                # after this run's own rebase: once more at the new one,
+                # named through ``merge_head`` so a replaced head is refused.
                 enabled = await self._github_client.enable_auto_merge(
-                    pr_info.node_id, merge_method, expected_head_oid=live_head
+                    pr_info.node_id,
+                    merge_method,
+                    expected_head_oid=await merge_head(self, pr_info, owner, repo),
                 )
         if not enabled:
             if already_armed:

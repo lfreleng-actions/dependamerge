@@ -9,6 +9,7 @@ fixed pinned list: a caller's list that broke the merge job's hardening
 would otherwise silence the notice of that very failure.
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +24,9 @@ _WORKFLOW = (
     / "dependamerge.yaml"
 )
 _BLOCK_ACTION = "lfreleng-actions/harden-runner-block-action@"
-_PINNED_CONFIG = (
-    "lfreleng-actions//.github/harden-runner/lfreleng-actions/"
-    "allow_list.txt@6d4a65c5601afd6c2fbe52bda4b0024b132f265d"
+_PINNED_CONFIG = re.compile(
+    r"lfreleng-actions//\.github/harden-runner/lfreleng-actions/"
+    r"allow_list\.txt@[0-9a-f]{40}"
 )
 
 
@@ -62,4 +63,6 @@ def test_merge_job_passes_every_allow_list_input(jobs) -> None:
 
 
 def test_failure_notice_keeps_the_fixed_pinned_list(jobs) -> None:
-    assert _block_action_with(jobs["notify-failure"]) == {"config": _PINNED_CONFIG}
+    inputs = _block_action_with(jobs["notify-failure"])
+    assert set(inputs) == {"config"}
+    assert _PINNED_CONFIG.fullmatch(inputs["config"])

@@ -30,10 +30,6 @@ NEW_HEAD = "fedcba9876543210fedcba9876543210fedcba98"
 PRECOMMIT = "pre-commit.ci - pr"
 STALE = "required status check: pre-commit.ci - pr failed"
 
-pytestmark = pytest.mark.xfail(
-    strict=True, reason="the end-of-run reason does not read unfinished checks yet"
-)
-
 
 @pytest.fixture(autouse=True)
 def _clock() -> Iterator[None]:
@@ -627,6 +623,46 @@ class TestEveryRequiredReportIsRead:
         out = await _reason(mgr, _pr())
 
         assert out.error == "waiting on required status check: build (pending 2m)"
+
+    @pytest.mark.parametrize(
+        ("workflows", "also"),
+        [([], ""), (["build"], "; also failing: build")],
+    )
+    @pytest.mark.asyncio
+    async def test_a_failure_its_rerun_superseded_is_not_also_failing(
+        self, workflows: list[str], also: str
+    ) -> None:
+        runs = [
+            _run(
+                "build",
+                11,
+                "completed",
+                timedelta(minutes=5),
+                conclusion="failure",
+                completed_at=_iso(timedelta(0, 30)),
+                id=1,
+                check_suite={"id": 100},
+            ),
+            _run(
+                "build",
+                11,
+                "in_progress",
+                timedelta(minutes=2),
+                id=2,
+                check_suite={"id": 100},
+            ),
+        ]
+        mgr, client = _manager(["build"], runs=runs)
+        client.get_check_runs_for_ref = AsyncMock(return_value=runs)
+        client.get_failing_workflow_run_names_for_sha = AsyncMock(
+            return_value=workflows
+        )
+
+        out = await _reason(mgr, _pr())
+
+        assert out.error == (
+            f"waiting on required status check: build (pending 2m){also}"
+        )
 
     @pytest.mark.asyncio
     async def test_a_finished_status_is_not_called_unreported(self) -> None:

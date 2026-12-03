@@ -31,6 +31,7 @@ from ..merge_signals import (
     ConfirmedHeadSignal,
     DraftPullRequestError,
     DraftStateUnknownError,
+    ReplacedHeadSignal,
 )
 from ..models import PullRequestInfo
 from ._types import _github_error_detail, _merged_from_payload
@@ -286,6 +287,8 @@ async def merge_head(
     Raises:
         ConfirmedHeadSignal: When a confirmed PR's snapshot head is no
             longer the confirmed commit.
+        ReplacedHeadSignal: When a landed rebase this run requested
+            replaced the commit.
         RuntimeError: When no head is known and none can be read.
     """
     confirmed = confirmed_head(manager, pr_info)
@@ -294,14 +297,15 @@ async def merge_head(
         if pr_info.head_sha and pr_info.head_sha != confirmed.sha:
             raise_head_moved(confirmed, pr_info.head_sha)
         return confirmed.sha
-    if pr_info.head_sha:
-        return pr_info.head_sha
-    sha = await refresh_head(manager, pr_info, owner, repo)
+    sha = pr_info.head_sha or await refresh_head(manager, pr_info, owner, repo)
     if not sha:
         raise RuntimeError(
             f"no head commit known for {owner}/{repo}#{pr_info.number}; "
             "refusing to write without one"
         )
+    replaced = getattr(manager, "_replaced_heads", None) or {}
+    if replaced.get(head_key(pr_info.repository_full_name, pr_info.number)) == sha:
+        raise ReplacedHeadSignal(sha)
     return sha
 
 

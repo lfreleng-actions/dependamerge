@@ -16,6 +16,7 @@ leaving a PR half-rebased.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from ..git_ops import (
@@ -39,11 +40,15 @@ def _rebase_and_push(
     workspace: Path,
     token: str,
     log: logging.Logger,
+    on_pushed: Callable[[str], None] | None = None,
 ) -> bool:
     """Clone, rebase and force-push inside an already-created workspace.
 
-    Returns True only when every git step succeeded.  Cleanup of
-    ``workspace`` is the caller's responsibility.
+    Returns True only when every git step succeeded.  After a push,
+    *on_pushed* receives the commit pushed, when git could name it: the
+    PR's head from then on, and the head it already had when the rebase
+    changed nothing.  Cleanup of ``workspace`` is the caller's
+    responsibility.
     """
     # Clone the head repo at the PR's head branch. Shallow
     # clone keeps disk + network footprint low for what are
@@ -88,6 +93,8 @@ def _rebase_and_push(
     ):
         return False
 
+    pushed = _head_commit(workspace=workspace, log=log)
+
     # Force-push with lease to the head repo. We push back to
     # ``origin`` because the head ref always lives there (even
     # for forks, the head repo *is* the fork).
@@ -109,7 +116,19 @@ def _rebase_and_push(
         return False
 
     log.debug("Local rebase succeeded for %s", plan.html_url)
+    if on_pushed is not None and pushed:
+        on_pushed(pushed)
     return True
+
+
+def _head_commit(*, workspace: Path, log: logging.Logger) -> str | None:
+    """The commit checked out in *workspace*, or None when git cannot say."""
+    try:
+        result = run_git(["git", "rev-parse", "HEAD"], cwd=workspace, logger=log.debug)
+    except GitError as exc:
+        log.debug("Local rebase: could not read the rebased head: %s", exc)
+        return None
+    return result.stdout.strip() or None
 
 
 def _fetch_base_branch(

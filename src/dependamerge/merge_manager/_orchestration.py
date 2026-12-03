@@ -9,6 +9,8 @@ concurrency, and the per-repository dispatch lock that serialises
 the moment of merge within a repository.
 """
 
+# pyright: reportUninitializedInstanceVariable=false
+
 from __future__ import annotations
 
 import asyncio
@@ -21,6 +23,9 @@ from ._types import MergeResult, MergeStatus
 
 class _OrchestrationMixin(_MergeManagerBase):
     """Scheduling and dispatch for a whole merge run."""
+
+    # Established by ``_LifecycleMixin.__init__``; cleared for each run.
+    _replaced_heads: dict[tuple[str, int], str]
 
     async def merge_prs_parallel(
         self,
@@ -69,6 +74,7 @@ class _OrchestrationMixin(_MergeManagerBase):
         self._local_rebase_refused.clear()
         self._rebase_requested.clear()
         self._rebase_suppressed.clear()
+        self._replaced_heads.clear()
         # The block-reason memo lives on the client rather than here,
         # but it is run-scoped for the same reason and its expiry window
         # can outlast the gap between two runs.

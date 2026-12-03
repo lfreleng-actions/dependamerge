@@ -23,6 +23,7 @@ patching it.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from .. import git_ops
@@ -40,6 +41,7 @@ async def local_rebase_pr(
     token: str,
     log: logging.Logger,
     host: str,
+    on_pushed: Callable[[str], None] | None = None,
 ) -> bool:
     """Rebase a PR locally and force-push the result.
 
@@ -60,7 +62,8 @@ async def local_rebase_pr(
     ``git`` on PATH, conflict during rebase, network error, push
     rejected) the workspace is cleaned up and False is returned;
     the caller should fall through to the auto-merge path so we
-    never leave a half-applied state.
+    never leave a half-applied state.  *on_pushed*, when given,
+    receives the commit force-pushed (see :func:`_rebase_and_push`).
     """
     # Ensure ``git`` is on PATH before we start. ``GitError`` is
     # also raised when git is missing entirely.
@@ -88,7 +91,13 @@ async def local_rebase_pr(
     workspace.mkdir(parents=True, exist_ok=True)
 
     try:
-        return _rebase_and_push(plan=plan, workspace=workspace, token=token, log=log)
+        return _rebase_and_push(
+            plan=plan,
+            workspace=workspace,
+            token=token,
+            log=log,
+            on_pushed=on_pushed,
+        )
     finally:
         # Always clean up. The workspace contains a clone of the
         # user's repository, so we want it gone even on success.

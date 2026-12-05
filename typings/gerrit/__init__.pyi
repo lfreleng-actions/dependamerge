@@ -5,9 +5,8 @@
 
 from typing import Any
 
-from requests import Session
-
 from gerrit.utils.requester import Requester
+from requests import Session
 
 class GerritClient:
     session: Session

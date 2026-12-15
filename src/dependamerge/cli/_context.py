@@ -77,6 +77,8 @@ class _MergeContext:
     # Owner-wide only: the repositories --include-repos or --exclude-repos
     # name.  ``None`` acts on every in-scope repository of the owner.
     repo_selection: RepoSelection | None = None
+    # Optional exact PR titles that scope owner- and repository-wide runs.
+    title_filter: list[str] | None = None
     # What the target names: ``owner``, ``repository`` or ``pull_request``.
     # Recorded for the results document, which a CI step renders.
     scope: str = ""

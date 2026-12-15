@@ -40,6 +40,7 @@ from ._merge_report import (
 )
 from ._org_confirm import _handle_org_preview_confirmation
 from ._policy_files import _apply_policy_files, _capture_policy_files
+from ._title_scope import _filter_title_scoped_prs
 
 
 def _init_org_merge_client(
@@ -304,6 +305,7 @@ def _handle_org_merge(
     owner_prs, ctx.scan_errors = _fetch_owner_prs(
         parsed_org, ctx, only_automation=only_automation
     )
+    owner_prs = _filter_title_scoped_prs(ctx.title_filter, owner_prs)
     _apply_policy_files(ctx, owner_prs)
     _require_selection_matched(parsed_org, ctx)
 
@@ -311,8 +313,14 @@ def _handle_org_merge(
     preview_run = ctx.dry_run or not ctx.no_confirm
 
     if not owner_prs:
-        label = "automation " if only_automation else ""
-        console.print(f"❌ No open {label}PRs found in {parsed_org.owner}")
+        if ctx.title_filter is not None:
+            console.print(
+                f"❌ No open PRs with the requested title were found in "
+                f"{parsed_org.owner}"
+            )
+        else:
+            label = "automation " if only_automation else ""
+            console.print(f"❌ No open {label}PRs found in {parsed_org.owner}")
         _conclude_run(ctx, [], preview=preview_run)
         return
 

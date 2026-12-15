@@ -242,6 +242,19 @@ or user account in one command.
   matching no in-scope repository stops the run before anything merges,
   so a typo can neither shrink a run unnoticed nor leave an excluded
   repository exposed
+- **Title Scoping**: Repeatable `--title` values restrict owner-wide and
+  repository runs to PRs whose titles match a supplied value using
+  case-sensitive equality after trimming surrounding whitespace. For
+  example, merge one bot campaign across the organisation while
+  excluding selected repos:
+
+  ```bash
+  dependamerge merge https://github.com/lfreleng-actions \
+    --include-bots lf-releng-code-monkey-bot \
+    --title "Chore(basedpyright): Raise the mode to strict" \
+    --exclude-repos github-network-audit,pull-request-fixer
+  ```
+
 - **Striped Sequencing**: Schedules merges so that **at most one PR per
   repository runs at a time** while distinct repositories run
   concurrently. This spreads ("stripes") work across repositories and

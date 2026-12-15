@@ -176,6 +176,24 @@ Per repository, in-scope filtering:
   Missing permissions surface through the existing per-PR merge-failure
   handling, as repo mode behaves today.
 
+## Title scope
+
+Repeatable `--title` options limit an owner-wide or repository run to
+open PRs whose titles match any supplied value using case-sensitive
+equality after trimming surrounding whitespace. The title filter runs
+before bot, draft, and merge-scope checks, so PRs with other titles are
+out of scope rather than skipped.
+
+For example, merge one automation campaign across the organisation
+without including unrelated repositories:
+
+```bash
+dependamerge merge https://github.com/lfreleng-actions \
+  --include-bots lf-releng-code-monkey-bot \
+  --title "Chore(basedpyright): Raise the mode to strict" \
+  --exclude-repos github-network-audit,pull-request-fixer
+```
+
 ## PR enumeration
 
 Add `GitHubService.fetch_owner_open_prs(owner, *, only_automation=True)`

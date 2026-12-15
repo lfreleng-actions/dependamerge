@@ -39,6 +39,7 @@ from ._merge_report import (
 )
 from ._policy_files import _apply_policy_files, _capture_policy_files
 from ._repo_confirm import _handle_repo_preview_confirmation
+from ._title_scope import _filter_title_scoped_prs
 
 
 def _init_repo_merge_client(
@@ -268,11 +269,18 @@ def _handle_repo_merge(
 
     only_automation = not ctx.include_human_prs
     repo_prs = _fetch_repo_prs(ctx, only_automation=only_automation)
+    repo_prs = _filter_title_scoped_prs(ctx.title_filter, repo_prs)
     _apply_policy_files(ctx, repo_prs)
 
     if not repo_prs:
-        label = "automation " if only_automation else ""
-        console.print(f"❌ No open {label}PRs found in {parsed_repo.project}")
+        if ctx.title_filter is not None:
+            console.print(
+                f"❌ No open PRs with the requested title were found in "
+                f"{parsed_repo.project}"
+            )
+        else:
+            label = "automation " if only_automation else ""
+            console.print(f"❌ No open {label}PRs found in {parsed_repo.project}")
         _conclude_run(ctx, [], preview=ctx.dry_run or not ctx.no_confirm)
         return
 

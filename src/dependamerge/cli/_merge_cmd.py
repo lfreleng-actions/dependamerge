@@ -44,11 +44,12 @@ from ._merge_inputs import REBASE_COOLDOWN_OPTION, _validate_merge_inputs
 from ._merge_target import (
     EXCLUDE_REPOS_OPTION,
     INCLUDE_REPOS_OPTION,
+    TITLE_OPTION,
     _parse_merge_target,
-    _resolve_repo_selection,
     _resolve_target_url,
     _target_host,
 )
+from ._merge_target_options import _resolve_repo_selection, _resolve_title_filter
 from ._org_merge import _handle_org_merge
 from ._repo_merge import _handle_repo_merge
 from ._token import _require_github_token
@@ -216,6 +217,7 @@ def merge(
     exclude_bots: list[str] | None = EXCLUDE_BOTS_OPTION,
     include_repos: list[str] | None = INCLUDE_REPOS_OPTION,
     exclude_repos: list[str] | None = EXCLUDE_REPOS_OPTION,
+    titles: list[str] | None = TITLE_OPTION,
     topic: str | None = typer.Option(
         None,
         "--topic",
@@ -274,7 +276,9 @@ def merge(
        organization or user (forks are excluded), narrowed by
        --include-repos or --exclude-repos when given
 
-    2. Fetch their open automation PRs (unless --include-human-prs)
+    2. Fetch their open automation PRs (unless --include-human-prs) and
+       retain those matching any --title value by case-sensitive
+       equality after trimming surrounding whitespace
 
     3. Bulk merge them with a striped scheduler that processes at most
        one PR per repository at a time, spreading work across
@@ -354,6 +358,7 @@ def merge(
 
     pr_url = _resolve_target_url(pr_url)
     target = _parse_merge_target(pr_url)
+    title_filter = _resolve_title_filter(target, titles)
     repo_selection = _resolve_repo_selection(target, include_repos, exclude_repos)
 
     ctx = _MergeContext(
@@ -385,6 +390,7 @@ def merge(
         dry_run=dry_run,
         host=_target_host(target),
         repo_selection=repo_selection,
+        title_filter=title_filter,
     )
 
     gerrit_target = _resolve_gerrit_target(target, topic)

@@ -23,12 +23,13 @@ def _make_pr(
     *,
     repo: str = "acme/widget",
     draft: bool = False,
+    author: str = "dependabot[bot]",
 ) -> PullRequestInfo:
     return PullRequestInfo(
         number=number,
         title=title,
         body="Automation change",
-        author="dependabot[bot]",
+        author=author,
         head_sha="abc123",
         base_branch="main",
         head_branch=f"dependabot/change-{number}",
@@ -43,7 +44,6 @@ def _make_pr(
     )
 
 
-@pytest.mark.xfail(strict=True)
 class TestTitleScope:
     runner = CliRunner()
 
@@ -55,9 +55,13 @@ class TestTitleScope:
                 "https://gerrit.example.org/c/project/+/7",
                 ["--gerrit-host", "gerrit.example.org"],
             ),
+            (
+                "https://gerrit.example.org/q/topic:campaign",
+                ["--gerrit-host", "gerrit.example.org"],
+            ),
         ],
     )
-    def test_title_refused_for_change_targets_without_api_calls(self, target, extra):
+    def test_title_refused_for_non_bulk_targets_without_api_calls(self, target, extra):
         with (
             patch("dependamerge.cli.GitHubClient") as github_client,
             patch("dependamerge.cli._merge_cmd._dispatch_gerrit") as dispatch_gerrit,
@@ -103,25 +107,18 @@ class TestTitleScope:
         prs = [
             _make_pr(1, " Campaign "),
             _make_pr(2, "Campaign", draft=True),
-            _make_pr(3, "campaign"),
+            _make_pr(3, "campaign", author="lf-releng-code-monkey-bot[bot]"),
             _make_pr(4, "prefix Campaign suffix"),
             _make_pr(5, "Not a campaign", draft=True),
             _make_pr(6, "Other"),
         ]
         mock_client = Mock(token="test_token")
-        bot_scope_inputs = []
         merge_inputs = []
         captured_context = []
 
         def fake_fetch(_parsed_org, _ctx, *, only_automation):
             assert only_automation
             return prs, []
-
-        def track_bot_scope(policy, candidates):
-            bot_scope_inputs.extend(candidates)
-            from dependamerge.cli._bot_scope import _remove_out_of_scope_bots
-
-            return _remove_out_of_scope_bots(policy, candidates)
 
         def fake_merge_pass(ctx, _parsed_org, candidates, *, preview_run):
             assert preview_run
@@ -132,11 +129,6 @@ class TestTitleScope:
         with (
             patch("dependamerge.cli.GitHubClient", return_value=mock_client),
             patch("dependamerge.cli._org_merge._fetch_owner_prs", fake_fetch),
-            patch("dependamerge.cli._org_merge._apply_policy_files"),
-            patch(
-                "dependamerge.cli._org_merge._remove_out_of_scope_bots",
-                track_bot_scope,
-            ),
             patch(
                 "dependamerge.cli._org_merge._run_owner_merge_pass",
                 fake_merge_pass,
@@ -159,11 +151,13 @@ class TestTitleScope:
             )
 
         assert result.exit_code == 0, result.stdout
-        assert [pr.number for pr in bot_scope_inputs] == [1, 2, 6]
         assert [pr.number for pr in merge_inputs] == [1, 6]
         [ctx] = captured_context
         assert [item.pr_info.number for item in ctx.set_aside_results] == [2]
-        assert "3 of 6" in _strip_ansi(result.stdout)
+        output = _strip_ansi(result.stdout)
+        assert "3 of 6" in output
+        assert "Bot PRs out of scope" not in output
+        assert "lf-releng-code-monkey-bot[bot]" not in output
 
     def test_excluded_repository_stays_out_of_title_scoped_owner_run(self):
         prs = [
@@ -191,7 +185,6 @@ class TestTitleScope:
                 return_value=Mock(token="test_token"),
             ),
             patch("dependamerge.cli._org_merge._fetch_owner_prs", fake_fetch),
-            patch("dependamerge.cli._org_merge._apply_policy_files"),
             patch(
                 "dependamerge.cli._org_merge._run_owner_merge_pass",
                 fake_merge_pass,
@@ -234,7 +227,6 @@ class TestTitleScope:
                 return_value=Mock(token="test_token"),
             ),
             patch("dependamerge.cli._repo_merge._fetch_repo_prs", return_value=prs),
-            patch("dependamerge.cli._repo_merge._apply_policy_files"),
             patch(
                 "dependamerge.cli._repo_merge._run_repo_merge_pass",
                 fake_merge_pass,
@@ -269,7 +261,6 @@ class TestTitleScope:
                 "dependamerge.cli._repo_merge._fetch_repo_prs",
                 return_value=[_make_pr(1, "Other")],
             ),
-            patch("dependamerge.cli._repo_merge._apply_policy_files"),
             patch(
                 "dependamerge.cli._repo_merge._run_repo_merge_pass",
                 side_effect=lambda *args, **kwargs: called.append(True),
@@ -296,8 +287,10 @@ class TestTitleScope:
 
     def test_help_describes_title_scope_and_matching(self):
         result = self.runner.invoke(app, ["merge", "--help"])
-        output = _strip_ansi(result.stdout)
+        output = " ".join(_strip_ansi(result.stdout).split())
         assert result.exit_code == 0
         assert "--title" in output
+        assert "owner-wide" in output.lower()
+        assert "repository" in output.lower()
         assert "repeatable" in output
         assert "exact" in output

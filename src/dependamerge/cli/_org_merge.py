@@ -315,7 +315,7 @@ def _handle_org_merge(
     if not owner_prs:
         if ctx.title_filter is not None:
             console.print(
-                f"❌ No open PRs with the requested title were found in "
+                f"❌ No open PRs matching the requested title filter were found in "
                 f"{parsed_org.owner}"
             )
         else:

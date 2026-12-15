@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from ..error_codes import exit_for_configuration_error
 from ..repo_selection import RepoSelection, parse_repo_selection
+from ._title_scope import TitleFilter
 
 if TYPE_CHECKING:
     from ._merge_target import _MergeTarget
@@ -57,25 +58,44 @@ def _resolve_repo_selection(
 def _resolve_title_filter(
     target: _MergeTarget,
     titles: list[str] | None,
-) -> list[str] | None:
-    """Validate and normalize ``--title`` for the parsed target.
+    title_contains: list[str] | None,
+) -> TitleFilter | None:
+    """Validate and normalize title filters for the parsed target.
 
     Args:
         target: The parsed merge target.
         titles: Repeatable ``--title`` values, or ``None``.
+        title_contains: Repeatable ``--title-contains`` values, or ``None``.
 
     Returns:
-        Normalized title values, or ``None`` when the option was omitted.
+        The normalized title filter, or ``None`` when both options were
+        omitted.
     """
     if not isinstance(titles, list):
+        titles = None
+    if not isinstance(title_contains, list):
+        title_contains = None
+    if titles is None and title_contains is None:
         return None
     if target.org is None and target.repo is None:
         exit_for_configuration_error(
-            message="❌ --title applies only to owner-wide and repository runs"
+            message=(
+                "❌ --title and --title-contains apply only to owner-wide "
+                "and repository runs"
+            )
         )
-    normalized = [title.strip() for title in titles]
-    if not normalized or any(not title for title in normalized):
+    normalized_titles = [title.strip() for title in titles or []]
+    normalized_contains = [title.strip() for title in title_contains or []]
+    if titles is not None and (
+        not normalized_titles or any(not title for title in normalized_titles)
+    ):
         exit_for_configuration_error(
             message="❌ --title must not be empty or whitespace-only"
         )
-    return normalized
+    if title_contains is not None and (
+        not normalized_contains or any(not title for title in normalized_contains)
+    ):
+        exit_for_configuration_error(
+            message="❌ --title-contains must not be empty or whitespace-only"
+        )
+    return TitleFilter(tuple(normalized_titles), tuple(normalized_contains))

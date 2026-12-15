@@ -80,6 +80,17 @@ TITLE_OPTION = typer.Option(
     ),
 )
 
+#: The ``--title-contains`` option.
+TITLE_CONTAINS_OPTION = typer.Option(
+    None,
+    "--title-contains",
+    help=(
+        "Owner-wide and repository runs only: match a case-sensitive "
+        "substring in the trimmed PR title. Repeatable; combines with "
+        "--title as any-of"
+    ),
+)
+
 #: A path that is *shaped* like a pull request, whether or not it is a
 #: valid one.  Used to pick the right remedy: a fault in this shape is
 #: the shape's, so declaring a host cannot repair it.

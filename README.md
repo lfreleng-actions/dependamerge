@@ -243,9 +243,15 @@ or user account in one command.
   so a typo can neither shrink a run unnoticed nor leave an excluded
   repository exposed
 - **Title Scoping**: Repeatable `--title` values restrict owner-wide and
-  repository runs to PRs whose titles match a supplied value using
-  case-sensitive equality after trimming surrounding whitespace. For
-  example, merge one bot campaign across the organisation while
+  repository runs to PRs whose trimmed titles equal any supplied value,
+  case-sensitively. Repeatable `--title-contains` values match
+  case-sensitive substrings of the trimmed title. The options combine
+  as any-of: a PR matches when its title equals a `--title` value or
+  contains a `--title-contains` value. The filter runs before
+  bot, draft, and merge-scope checks, so other titles are out of scope
+  rather than skipped.
+
+  For example, merge one bot campaign across the organisation while
   excluding selected repos:
 
   ```bash
@@ -253,6 +259,16 @@ or user account in one command.
     --include-bots lf-releng-code-monkey-bot \
     --title "Chore(basedpyright): Raise the mode to strict" \
     --exclude-repos github-network-audit,pull-request-fixer
+  ```
+
+  A shared substring can match more PRs than intended. Review the listed
+  PRs by running interactively without `--no-confirm`, or use `--dry-run`;
+  narrow the run with `--include-repos` or `--exclude-repos` as needed:
+
+  ```bash
+  dependamerge merge https://github.com/lfreleng-actions \
+    --include-bots lf-releng-code-monkey-bot \
+    --title-contains "Chore(basedpyright):"
   ```
 
 - **Striped Sequencing**: Schedules merges so that **at most one PR per
@@ -507,6 +523,10 @@ when a later step reports those PRs instead.
 | `fail_on_merge_errors` | `true`                | Fail the step when any PR ends failed or blocked                            |
 | `slack_channel`        |                       | Slack channel ID; when set, `slack_payload` carries a digest of the run     |
 | `slack_when`           | `always`              | Digest on `always`, `activity` (any PR processed), `attention` or `never`   |
+
+<!-- markdownlint-enable MD013 -->
+
+<!-- markdownlint-disable MD013 -->
 
 | Output                                                                                | Description                            |
 | ------------------------------------------------------------------------------------- | -------------------------------------- |
@@ -1149,12 +1169,12 @@ it derives from the target and each human-authored PR's number and head
 commit, so a new push or another PR changes it. A dry run prints the value
 without requiring it.
 
-| Situation | Exit code |
-| --- | --- |
-| Human-authored source without `--include-human-prs` | `8` |
-| `--include-human-prs` without `--override` | `9` |
-| `--override` that does not match | `8` |
-| `--override` without `--include-human-prs` | `2` |
+| Situation                                           | Exit code |
+| --------------------------------------------------- | --------- |
+| Human-authored source without `--include-human-prs` | `8`       |
+| `--include-human-prs` without `--override`          | `9`       |
+| `--override` that does not match                    | `8`       |
+| `--override` without `--include-human-prs`          | `2`       |
 
 ### Interactive Preview Mode
 

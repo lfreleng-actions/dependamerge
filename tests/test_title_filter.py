@@ -55,6 +55,217 @@ class TestTitleScope:
                 "https://gerrit.example.org/c/project/+/7",
                 ["--gerrit-host", "gerrit.example.org"],
             ),
+        ],
+    )
+    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
+    def test_title_contains_refused_for_non_bulk_targets_without_api_calls(
+        self, target, extra
+    ):
+        with (
+            patch("dependamerge.cli.GitHubClient") as github_client,
+            patch("dependamerge.cli._merge_cmd._dispatch_gerrit") as dispatch_gerrit,
+        ):
+            result = self.runner.invoke(
+                app,
+                [
+                    "merge",
+                    target,
+                    "--token",
+                    "test_token",
+                    "--title-contains",
+                    "Campaign",
+                    *extra,
+                ],
+            )
+
+        assert result.exit_code == 2, result.stdout
+        assert "owner-wide and repository" in _strip_ansi(result.stdout)
+        github_client.assert_not_called()
+        dispatch_gerrit.assert_not_called()
+
+    @pytest.mark.parametrize("title", ["", "   "])
+    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
+    def test_empty_title_contains_is_refused_before_api_calls(self, title):
+        with patch("dependamerge.cli.GitHubClient") as github_client:
+            result = self.runner.invoke(
+                app,
+                [
+                    "merge",
+                    "https://github.com/acme",
+                    "--token",
+                    "test_token",
+                    "--title-contains",
+                    title,
+                ],
+            )
+
+        assert result.exit_code == 2, result.stdout
+        assert "must not be empty" in _strip_ansi(result.stdout)
+        github_client.assert_not_called()
+
+    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
+    def test_owner_run_filters_substring_before_draft_and_merge_steps(self):
+        prs = [
+            _make_pr(1, " Chore(basedpyright): Declare the type-check mode "),
+            _make_pr(2, "Chore(basedpyright): Raise the mode to strict"),
+            _make_pr(3, "chore(basedpyright): Lowercase title"),
+            _make_pr(4, "Chore(ruff): Pin the lint rule selection"),
+            _make_pr(5, "Chore(basedpyright): Draft", draft=True),
+        ]
+        merged_inputs = []
+        captured_context = []
+
+        def fake_fetch(_parsed_org, _ctx, *, only_automation):
+            assert only_automation
+            return prs, []
+
+        def fake_merge_pass(ctx, _parsed_org, candidates, *, preview_run):
+            assert preview_run
+            captured_context.append(ctx)
+            merged_inputs.extend(pr for pr, _comparison in candidates)
+            return []
+
+        with (
+            patch(
+                "dependamerge.cli.GitHubClient",
+                return_value=Mock(token="test_token"),
+            ),
+            patch("dependamerge.cli._org_merge._fetch_owner_prs", fake_fetch),
+            patch(
+                "dependamerge.cli._org_merge._run_owner_merge_pass",
+                fake_merge_pass,
+            ),
+        ):
+            result = self.runner.invoke(
+                app,
+                [
+                    "merge",
+                    "https://github.com/acme",
+                    "--token",
+                    "test_token",
+                    "--title-contains",
+                    "Chore(basedpyright)",
+                    "--dry-run",
+                    "--no-progress",
+                ],
+            )
+
+        assert result.exit_code == 0, result.stdout
+        assert [pr.number for pr in merged_inputs] == [1, 2]
+        [ctx] = captured_context
+        assert [item.pr_info.number for item in ctx.set_aside_results] == [5]
+        output = _strip_ansi(result.stdout)
+        assert "3 of 5" in output
+
+    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
+    def test_repository_run_keeps_exact_or_substring_matches(self):
+        prs = [
+            _make_pr(1, " Campaign "),
+            _make_pr(2, "prefix Campaign suffix"),
+            _make_pr(3, "Another matching title"),
+            _make_pr(4, "campaign"),
+            _make_pr(5, "Other"),
+            _make_pr(6, "Also exact"),
+            _make_pr(7, "matching follow-up"),
+        ]
+        merged_inputs = []
+
+        def fake_merge_pass(_ctx, candidates, *, preview_run):
+            merged_inputs.extend(pr for pr, _comparison in candidates)
+            return []
+
+        with (
+            patch(
+                "dependamerge.cli.GitHubClient",
+                return_value=Mock(token="test_token"),
+            ),
+            patch("dependamerge.cli._repo_merge._fetch_repo_prs", return_value=prs),
+            patch(
+                "dependamerge.cli._repo_merge._run_repo_merge_pass",
+                fake_merge_pass,
+            ),
+        ):
+            result = self.runner.invoke(
+                app,
+                [
+                    "merge",
+                    "https://github.com/acme/widget",
+                    "--token",
+                    "test_token",
+                    "--title",
+                    "Campaign",
+                    "--title",
+                    "Also exact",
+                    "--title-contains",
+                    "matching",
+                    "--title-contains",
+                    "follow-up",
+                    "--dry-run",
+                    "--no-progress",
+                ],
+            )
+
+        assert result.exit_code == 0, result.stdout
+        assert [pr.number for pr in merged_inputs] == [1, 3, 6, 7]
+
+    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
+    def test_no_title_contains_match_reports_filter_and_processes_nothing(self):
+        called = []
+
+        with (
+            patch(
+                "dependamerge.cli.GitHubClient",
+                return_value=Mock(token="test_token"),
+            ),
+            patch(
+                "dependamerge.cli._repo_merge._fetch_repo_prs",
+                return_value=[_make_pr(1, "Other")],
+            ),
+            patch(
+                "dependamerge.cli._repo_merge._run_repo_merge_pass",
+                side_effect=lambda *args, **kwargs: called.append(True),
+            ),
+        ):
+            result = self.runner.invoke(
+                app,
+                [
+                    "merge",
+                    "https://github.com/acme/widget",
+                    "--token",
+                    "test_token",
+                    "--title-contains",
+                    "Campaign",
+                    "--dry-run",
+                    "--no-progress",
+                ],
+            )
+
+        output = _strip_ansi(result.stdout)
+        assert result.exit_code == 0, result.stdout
+        assert "title containing: 'Campaign'" in output
+        assert "requested title filter" in output
+        assert not called
+
+    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
+    def test_help_describes_title_contains_scope_and_matching(self):
+        result = self.runner.invoke(app, ["merge", "--help"])
+        output = " ".join(_strip_ansi(result.stdout).split())
+
+        assert result.exit_code == 0
+        assert "--title-contains" in output
+        assert "owner-wide and repository" in output
+        assert "case-sensitive substring" in output
+        assert "repeatable" in output
+        assert "combines with --title" in output
+
+    @pytest.mark.parametrize(
+        "target,extra",
+        [
+            ("https://github.com/acme/widget/pull/7", []),
+            (
+                "https://gerrit.example.org/c/project/+/7",
+                ["--gerrit-host", "gerrit.example.org"],
+            ),
             (
                 "https://gerrit.example.org/q/topic:campaign",
                 ["--gerrit-host", "gerrit.example.org"],

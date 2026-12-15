@@ -57,7 +57,6 @@ class TestTitleScope:
             ),
         ],
     )
-    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
     def test_title_contains_refused_for_non_bulk_targets_without_api_calls(
         self, target, extra
     ):
@@ -84,7 +83,6 @@ class TestTitleScope:
         dispatch_gerrit.assert_not_called()
 
     @pytest.mark.parametrize("title", ["", "   "])
-    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
     def test_empty_title_contains_is_refused_before_api_calls(self, title):
         with patch("dependamerge.cli.GitHubClient") as github_client:
             result = self.runner.invoke(
@@ -103,7 +101,6 @@ class TestTitleScope:
         assert "must not be empty" in _strip_ansi(result.stdout)
         github_client.assert_not_called()
 
-    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
     def test_owner_run_filters_substring_before_draft_and_merge_steps(self):
         prs = [
             _make_pr(1, " Chore(basedpyright): Declare the type-check mode "),
@@ -111,6 +108,11 @@ class TestTitleScope:
             _make_pr(3, "chore(basedpyright): Lowercase title"),
             _make_pr(4, "Chore(ruff): Pin the lint rule selection"),
             _make_pr(5, "Chore(basedpyright): Draft", draft=True),
+            _make_pr(
+                6,
+                "Unrelated bot title",
+                author="lf-releng-code-monkey-bot[bot]",
+            ),
         ]
         merged_inputs = []
         captured_context = []
@@ -155,9 +157,9 @@ class TestTitleScope:
         [ctx] = captured_context
         assert [item.pr_info.number for item in ctx.set_aside_results] == [5]
         output = _strip_ansi(result.stdout)
-        assert "3 of 5" in output
+        assert "3 of 6" in output
+        assert "lf-releng-code-monkey-bot[bot]" not in output
 
-    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
     def test_repository_run_keeps_exact_or_substring_matches(self):
         prs = [
             _make_pr(1, " Campaign "),
@@ -208,7 +210,6 @@ class TestTitleScope:
         assert result.exit_code == 0, result.stdout
         assert [pr.number for pr in merged_inputs] == [1, 3, 6, 7]
 
-    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
     def test_no_title_contains_match_reports_filter_and_processes_nothing(self):
         called = []
 
@@ -246,17 +247,20 @@ class TestTitleScope:
         assert "requested title filter" in output
         assert not called
 
-    @pytest.mark.xfail(strict=True, reason="--title-contains is not implemented yet")
     def test_help_describes_title_contains_scope_and_matching(self):
         result = self.runner.invoke(app, ["merge", "--help"])
         output = " ".join(_strip_ansi(result.stdout).split())
+        output_lower = output.lower()
 
         assert result.exit_code == 0
         assert "--title-contains" in output
-        assert "owner-wide and repository" in output
-        assert "case-sensitive substring" in output
-        assert "repeatable" in output
-        assert "combines with --title" in output
+        assert "owner-wide" in output_lower
+        assert "repository runs" in output_lower
+        assert "case-sensitive" in output_lower
+        assert "substring" in output_lower
+        assert "repeatable" in output_lower
+        assert "combines with" in output_lower
+        assert "--title as any-of" in output
 
     @pytest.mark.parametrize(
         "target,extra",
@@ -493,7 +497,7 @@ class TestTitleScope:
 
         output = _strip_ansi(result.stdout)
         assert result.exit_code == 0, result.stdout
-        assert "No open PRs with the requested title" in output
+        assert "No open PRs matching the requested title filter" in output
         assert not called
 
     def test_help_describes_title_scope_and_matching(self):

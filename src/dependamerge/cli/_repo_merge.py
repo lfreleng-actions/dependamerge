@@ -275,7 +275,7 @@ def _handle_repo_merge(
     if not repo_prs:
         if ctx.title_filter is not None:
             console.print(
-                f"❌ No open PRs with the requested title were found in "
+                f"❌ No open PRs matching the requested title filter were found in "
                 f"{parsed_repo.project}"
             )
         else:

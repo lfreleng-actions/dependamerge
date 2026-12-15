@@ -179,10 +179,13 @@ Per repository, in-scope filtering:
 ## Title scope
 
 Repeatable `--title` options limit an owner-wide or repository run to
-open PRs whose titles match any supplied value using case-sensitive
-equality after trimming surrounding whitespace. The title filter runs
-before bot, draft, and merge-scope checks, so PRs with other titles are
-out of scope rather than skipped.
+open PRs whose trimmed titles equal any supplied value,
+case-sensitively. Repeatable `--title-contains` options match
+case-sensitive substrings of the trimmed title. The options combine as
+any-of: a PR matches when its title equals a `--title` value or contains
+a `--title-contains` value. The title filter runs before bot,
+draft, and merge-scope checks, so PRs with other titles are out of scope
+rather than skipped.
 
 For example, merge one automation campaign across the organisation
 without including unrelated repositories:
@@ -192,6 +195,16 @@ dependamerge merge https://github.com/lfreleng-actions \
   --include-bots lf-releng-code-monkey-bot \
   --title "Chore(basedpyright): Raise the mode to strict" \
   --exclude-repos github-network-audit,pull-request-fixer
+```
+
+A shared substring can match more PRs than intended. Review the listed
+PRs by running interactively without `--no-confirm`, or use `--dry-run`;
+narrow the run with `--include-repos` or `--exclude-repos` as needed:
+
+```bash
+dependamerge merge https://github.com/lfreleng-actions \
+  --include-bots lf-releng-code-monkey-bot \
+  --title-contains "Chore(basedpyright):"
 ```
 
 ## PR enumeration

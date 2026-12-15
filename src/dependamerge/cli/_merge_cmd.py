@@ -44,6 +44,7 @@ from ._merge_inputs import REBASE_COOLDOWN_OPTION, _validate_merge_inputs
 from ._merge_target import (
     EXCLUDE_REPOS_OPTION,
     INCLUDE_REPOS_OPTION,
+    TITLE_CONTAINS_OPTION,
     TITLE_OPTION,
     _parse_merge_target,
     _resolve_target_url,
@@ -218,6 +219,7 @@ def merge(
     include_repos: list[str] | None = INCLUDE_REPOS_OPTION,
     exclude_repos: list[str] | None = EXCLUDE_REPOS_OPTION,
     titles: list[str] | None = TITLE_OPTION,
+    title_contains: list[str] | None = TITLE_CONTAINS_OPTION,
     topic: str | None = typer.Option(
         None,
         "--topic",
@@ -276,13 +278,12 @@ def merge(
        organization or user (forks are excluded), narrowed by
        --include-repos or --exclude-repos when given
 
-    2. Fetch their open automation PRs (unless --include-human-prs) and
-       retain those matching any --title value by case-sensitive
-       equality after trimming surrounding whitespace
+    2. Fetch open automation PRs (unless --include-human-prs) and retain
+       those matching exact --title or substring --title-contains values
+       case-sensitively after trimming surrounding whitespace
 
-    3. Bulk merge them with a striped scheduler that processes at most
-       one PR per repository at a time, spreading work across
-       repositories to avoid racing GitHub's mergeability propagation
+    3. Bulk merge with a striped scheduler (one PR per repository at a
+       time) to avoid racing GitHub's mergeability propagation
 
     Owner URL formats accepted:
       https://github.com/owner
@@ -358,7 +359,7 @@ def merge(
 
     pr_url = _resolve_target_url(pr_url)
     target = _parse_merge_target(pr_url)
-    title_filter = _resolve_title_filter(target, titles)
+    title_filter = _resolve_title_filter(target, titles, title_contains)
     repo_selection = _resolve_repo_selection(target, include_repos, exclude_repos)
 
     ctx = _MergeContext(

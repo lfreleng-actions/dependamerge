@@ -74,7 +74,7 @@ repos:
         pass_filenames: false
         args: [src, tests, scripts]
         additional_dependencies:
-          - types-requests>=2.32.0
+          - types-requests>=2.33.0.20261030
 
   - repo: https://github.com/btford/write-good
     rev: ab66ce10136dfad5146e69e70f82a3efac8842c1  # frozen: v1.0.8
@@ -110,7 +110,7 @@ repos:
   # points at: the tag is annotated, so its own SHA names a tag object,
   # not a commit.
   - repo: https://github.com/kjanat/actionlint
-    rev: 1a9278318c43b72cdf644214128fb0786d210147  # frozen: v1.17
+    rev: 220b76cfa568e00ed8b3c476898f849a722b88e2  # frozen: v1.17.1
     hooks:
       - id: actionlint
 
